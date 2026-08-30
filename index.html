@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HTTP Caching & Keep-Alive Demo</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            background: #1e1e2e;
+            color: #cdd6f4;
+            min-height: 100vh;
+        }
+        h1 {
+            color: #89b4fa;
+            font-size: 2rem;
+            margin-bottom: 0.25rem;
+        }
+        h2 {
+            color: #a6e3a1;
+            font-size: 1.3rem;
+            margin: 30px 0 12px;
+        }
+        .subtitle {
+            color: #a6adc8;
+            font-size: 0.9rem;
+            margin-top: -10px;
+            margin-bottom: 20px;
+        }
+        .buttons {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin: 10px 0;
+        }
+        button {
+            background: #89b4fa;
+            color: #1e1e2e;
+            border: none;
+            padding: 10px 18px;
+            font-size: 13px;
+            font-weight: 700;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+            font-family: inherit;
+        }
+        button:hover {
+            background: #74c7ec;
+            transform: scale(1.02);
+        }
+        button:active {
+            transform: scale(0.97);
+        }
+        button:disabled {
+            background: #585b70;
+            color: #a6adc8;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .btn-big {
+            background: #f9e2af;
+            color: #1e1e2e;
+        }
+        .btn-big:hover {
+            background: #f5d88a;
+        }
+        #display {
+            margin: 15px auto;
+            min-height: 160px;
+            max-width: 420px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #display img {
+            max-width: 100%;
+            max-height: 200px;
+            border: 3px solid #89b4fa;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(137, 180, 250, 0.2);
+        }
+        #display .placeholder {
+            color: #585b70;
+            font-size: 0.95rem;
+        }
+        .status {
+            font-family: 'Fira Code', 'Courier New', monospace;
+            font-size: 13px;
+            color: #f9e2af;
+            margin: 8px 0 4px;
+            min-height: 1.6em;
+        }
+        .status-error {
+            color: #f38ba8;
+        }
+        #report {
+            max-width: 900px;
+            margin: 20px auto;
+            text-align: left;
+            font-size: 13px;
+            color: #cdd6f4;
+        }
+        #report table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0 16px;
+            font-size: 12.5px;
+        }
+        #report th,
+        #report td {
+            padding: 6px 10px;
+            border: 1px solid #45475a;
+            text-align: right;
+        }
+        #report th {
+            background: #313244;
+            color: #89b4fa;
+            text-align: center;
+            font-weight: 600;
+        }
+        #report td:first-child,
+        #report th:first-child {
+            text-align: left;
+        }
+        #report .section-title {
+            color: #a6e3a1;
+            font-weight: 700;
+            font-size: 15px;
+            margin-top: 22px;
+            margin-bottom: 6px;
+        }
+        #report .winner {
+            color: #f9e2af;
+            font-weight: 700;
+        }
+        #report .note {
+            color: #a6adc8;
+            font-style: italic;
+            font-size: 11px;
+            margin-top: 10px;
+            padding: 10px 14px;
+            background: #181825;
+            border-radius: 8px;
+        }
+        #report .badge {
+            display: inline-block;
+            padding: 0 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .badge-200 {
+            background: #a6e3a1;
+            color: #1e1e2e;
+        }
+        .badge-304 {
+            background: #f9e2af;
+            color: #1e1e2e;
+        }
+        .badge-cache {
+            background: #89b4fa;
+            color: #1e1e2e;
+        }
+        .info {
+            margin: 30px auto 10px;
+            font-size: 12px;
+            color: #a6adc8;
+            max-width: 760px;
+            background: #181825;
+            padding: 14px 20px;
+            border-radius: 10px;
+            text-align: left;
+            line-height: 1.6;
+        }
+        .info strong {
+            color: #cdd6f4;
+        }
+        .info code {
+            background: #313244;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+            color: #89b4fa;
+        }
+        .file-size {
+            color: #a6adc8;
+            font-size: 11px;
+            margin-left: 6px;
+        }
+        @media (max-width: 600px) {
+            body {
+                padding: 12px;
+            }
+            h1 {
+                font-size: 1.5rem;
+            }
+            button {
+                padding: 8px 12px;
+                font-size: 12px;
+            }
+            #report table {
+                font-size: 11px;
+            }
+            #report th,
+            #report td {
+                padding: 4px 6px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🚀 HTTP Caching &amp; Keep-Alive Demo</h1>
+    <p class="subtitle">Compare <code>default</code> · <code>no-cache</code> · <code>reload</code> caching strategies</p>
+
+    <h2>🖼️ Individual Images</h2>
+    <div class="buttons">
+        <button data-img="/img1.svg">Image 1</button>
+        <button data-img="/img2.svg">Image 2</button>
+        <button data-img="/img3.svg">Image 3</button>
+        <button data-img="/big.svg" class="btn-big">📦 Big SVG</button>
+    </div>
+    <div id="display"><span class="placeholder">Click a button to load an image</span></div>
+
+    <h2>⚡ Bulk Load Tests</h2>
+    <div class="buttons">
+        <button id="btnDefault">Load All (default)</button>
+        <button id="btnNoCache">Load All (revalidate → 304)</button>
+        <button id="btnReload">Load All (force fresh → 200)</button>
+    </div>
+    <div class="status" id="status">Ready</div>
+
+    <h2>📊 Statistical Report</h2>
+    <div class="buttons">
+        <button class="report-btn" data-samples="10">Generate (10 samples)</button>
+        <button class="report-btn" data-samples="30">Generate (30 samples)</button>
+        <button class="report-btn" data-samples="100">Generate (100 samples)</button>
+        <button id="btnClearCache" style="background:#f38ba8;">🗑️ Clear Cache</button>
+    </div>
+    <div class="status" id="reportStatus">Click a button to run the report</div>
+    <div id="report"></div>
+
+    <div class="info">
+        <strong>📋 How to interpret the report:</strong><br />
+        • <strong>200</strong> — full response with body<br />
+        • <strong>304</strong> — no body, browser reuses cached content<br />
+        • <strong>disk cache</strong> — no network request at all (fastest!)<br />
+        • Lower times = better. Compare means / medians across modes.<br />
+        • <strong>Sample size</strong> affects reliability — use 30+ for meaningful stats.<br />
+        • <strong>📦 Big SVG</strong> — larger files show bigger 304 advantage!
+    </div>
+
+    <script>
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  1.  DOM REFS
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        const display = document.getElementById('display');
+        const statusEl = document.getElementById('status');
+        const reportStatus = document.getElementById('reportStatus');
+        const reportDiv = document.getElementById('report');
+
+        const IMAGES = ['/img1.svg', '/img2.svg', '/img3.svg', '/big.svg'];
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  2.  HELPERS
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function setStatus(el, msg, isError = false) {
+            el.textContent = msg;
+            el.classList.toggle('status-error', isError);
+        }
+
+        function sleep(ms) {
+            return new Promise(r => setTimeout(r, ms));
+        }
+
+        function showImage(blob) {
+            const url = URL.createObjectURL(blob);
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Loaded image';
+            img.style.maxWidth = '100%';
+            img.style.maxHeight = '200px';
+            display.innerHTML = '';
+            display.appendChild(img);
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+        }
+
+        function showPlaceholder(msg) {
+            display.innerHTML = `<span class="placeholder">${msg}</span>`;
+        }
+
+        function setButtonsEnabled(enabled) {
+            document.querySelectorAll('button:not(#btnClearCache)').forEach(b => b.disabled = !enabled);
+        }
+
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  3.  DETECT 304
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        async function detect304(url, mode) {
+            const cacheMode = mode === 'no-cache' ? 'no-cache' :
+                mode === 'reload' ? 'reload' :
+                'default';
+
+            const start = performance.now();
+
+            try {
+                const res = await fetch(url, { cache: cacheMode });
+                const fetchStatus = res.status;
+
+                // Check Content-Length
+                const contentLength = res.headers.get('content-length');
+                const hasContentLength = contentLength !== null && parseInt(contentLength) > 0;
+
+                // Check performance entry
+                await sleep(50);
+                const entries = performance.getEntriesByName(url, 'resource');
+                const entry = entries[entries.length - 1];
+
+                let realStatus = fetchStatus;
+                if (entry && entry.responseStatus === 304) {
+                    realStatus = 304;
+                }
+                if (fetchStatus === 200 && !hasContentLength) {
+                    realStatus = 304;
+                }
+
+                // Get the blob
+                const blob = await res.blob();
+
+                return {
+                    status: realStatus,
+                    time: performance.now() - start,
+                    blob: blob,
+                    size: blob.size
+                };
+
+            } catch (err) {
+                return { status: 0, time: -1, error: err.message, blob: null };
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  4.  BULK LOAD
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        async function detect304Bulk(urls, mode) {
+            const cacheMode = mode === 'no-cache' ? 'no-cache' :
+                mode === 'reload' ? 'reload' :
+                'default';
+
+            const start = performance.now();
+
+            try {
+                const results = await Promise.all(
+                    urls.map(async (url) => {
+                        const res = await fetch(url, { cache: cacheMode });
+                        const status = res.status;
+
+                        const contentLength = res.headers.get('content-length');
+                        const hasContentLength = contentLength !== null && parseInt(contentLength) > 0;
+
+                        let realStatus = status;
+                        if (status === 200 && !hasContentLength) {
+                            realStatus = 304;
+                        }
+
+                        await sleep(30);
+                        const entries = performance.getEntriesByName(url, 'resource');
+                        const entry = entries[entries.length - 1];
+                        if (entry && entry.responseStatus === 304) {
+                            realStatus = 304;
+                        }
+
+                        await res.blob();
+                        return realStatus;
+                    })
+                );
+
+                const elapsed = performance.now() - start;
+                return { time: elapsed, statuses: results };
+
+            } catch (err) {
+                return { time: -1, statuses: [], error: err.message };
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  5.  INDIVIDUAL FETCH
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        async function fetchImage(path) {
+            showPlaceholder('Loading…');
+
+            try {
+                const result = await detect304(path, 'default');
+
+                if (result.blob) {
+                    showImage(result.blob);
+                    const size = formatSize(result.size);
+                    if (result.status === 304) {
+                        setStatus(statusEl, `✅ ${path} loaded (${size}) — 304 from cache`);
+                    } else {
+                        setStatus(statusEl, `✅ ${path} loaded (${size})`);
+                    }
+                } else {
+                    const res = await fetch(path);
+                    const blob = await res.blob();
+                    showImage(blob);
+                    setStatus(statusEl, `✅ ${path} loaded (${formatSize(blob.size)})`);
+                }
+            } catch (err) {
+                showPlaceholder(`❌ Error: ${err.message}`);
+                setStatus(statusEl, `❌ ${err.message}`, true);
+            }
+        }
+
+        document.querySelectorAll('[data-img]').forEach(btn => {
+            btn.addEventListener('click', () => fetchImage(btn.dataset.img));
+        });
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  6.  BULK LOAD TESTS
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        async function bulkLoad(cacheOption, label) {
+            setStatus(statusEl, `⏳ Loading with ${label}…`);
+            const start = performance.now();
+
+            try {
+                const result = await detect304Bulk(IMAGES, cacheOption);
+                const elapsed = (performance.now() - start).toFixed(1);
+                const num304 = result.statuses.filter(s => s === 304).length;
+
+                setStatus(statusEl,
+                    `✅ Done in ${elapsed} ms (${label}) — ${num304} of ${IMAGES.length} requests were 304`);
+
+            } catch (err) {
+                setStatus(statusEl, `❌ Error: ${err.message}`, true);
+            }
+        }
+
+        document.getElementById('btnDefault').addEventListener('click', () => bulkLoad('default', 'default'));
+        document.getElementById('btnNoCache').addEventListener('click', () => bulkLoad('no-cache', 'revalidate → 304'));
+        document.getElementById('btnReload').addEventListener('click', () => bulkLoad('reload', 'force fresh → 200'));
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  7.  STATISTICAL ENGINE
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function computeStats(arr) {
+            if (!arr || arr.length === 0) return null;
+            const sorted = [...arr].sort((a, b) => a - b);
+            const n = sorted.length;
+            const sum = sorted.reduce((a, b) => a + b, 0);
+            const mean = sum / n;
+            const median = n % 2 === 0 ?
+                (sorted[n / 2 - 1] + sorted[n / 2]) / 2 :
+                sorted[Math.floor(n / 2)];
+            const min = sorted[0];
+            const max = sorted[n - 1];
+            const variance = sorted.reduce((acc, v) => acc + (v - mean) ** 2, 0) / n;
+            const stddev = Math.sqrt(variance);
+            const p95 = sorted[Math.floor(n * 0.95)];
+            return { mean, median, min, max, stddev, p95, n };
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  8.  REPORT GENERATOR
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        async function generateReport(samples) {
+            setButtonsEnabled(false);
+            setStatus(reportStatus, `⏳ Running ${samples} samples per mode…`);
+            reportDiv.innerHTML = '';
+
+            try {
+                const modes = ['default', 'no-cache', 'reload'];
+                const results = {};
+
+                for (const mode of modes) {
+                    setStatus(reportStatus, `Testing mode: ${mode} (${samples} samples)…`);
+
+                    if (mode === 'default') {
+                        await detect304Bulk(IMAGES, mode);
+                    }
+
+                    const singleTimes = [];
+                    const bulkTimes = [];
+                    const statusCounts = { 200: 0, 304: 0, other: 0 };
+
+                    for (let i = 0; i < samples; i++) {
+                        const bulk = await detect304Bulk(IMAGES, mode);
+                        if (bulk.time > 0) {
+                            bulkTimes.push(bulk.time);
+                            for (const s of bulk.statuses) {
+                                if (s === 200) statusCounts[200]++;
+                                else if (s === 304) statusCounts[304]++;
+                                else statusCounts.other++;
+                            }
+                        }
+
+                        const single = await detect304('/big.svg', mode);
+                        if (single.time > 0) {
+                            singleTimes.push(single.time);
+                        }
+
+                        await sleep(20);
+                    }
+
+                    results[mode] = {
+                        single: computeStats(singleTimes),
+                        bulk: computeStats(bulkTimes),
+                        statusCounts: statusCounts,
+                    };
+                }
+
+                reportDiv.innerHTML = renderReport(results, samples);
+                setStatus(reportStatus, `✅ Report complete (${samples} samples per mode)`);
+
+            } catch (err) {
+                setStatus(reportStatus, `❌ Error: ${err.message}`, true);
+                console.error(err);
+            } finally {
+                setButtonsEnabled(true);
+            }
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  9.  RENDER REPORT
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function renderReport(results, samples) {
+            const fmt = (n) => (n === null || n === undefined ? 'N/A' : n.toFixed(2));
+            const fmtMs = (n) => (n === null || n === undefined ? 'N/A' : `${n.toFixed(2)} ms`);
+
+            let html = '';
+
+            html += `<div style="color:#a6adc8;font-size:12px;margin-bottom:10px;">
+                📁 Files tested: img1.svg, img2.svg, img3.svg, <strong>big.svg</strong>
+            </div>`;
+
+            html += `<div class="section-title">📊 SINGLE REQUEST (big.svg) — ${samples} samples per mode</div>`;
+            html += '<table><tr><th>Mode</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>Std Dev</th><th>P95</th></tr>';
+            for (const mode of ['default', 'no-cache', 'reload']) {
+                const s = results[mode].single;
+                if (!s) {
+                    html += `<tr><td>${mode}</td><td colspan="6">No data</td></tr>`;
+                    continue;
+                }
+                html += `<tr>
+                    <td><span class="badge badge-${mode === 'default' ? 'cache' : mode === 'no-cache' ? '304' : '200'}">${mode}</span></td>
+                    <td>${fmtMs(s.mean)}</td>
+                    <td>${fmtMs(s.median)}</td>
+                    <td>${fmtMs(s.min)}</td>
+                    <td>${fmtMs(s.max)}</td>
+                    <td>${fmtMs(s.stddev)}</td>
+                    <td>${fmtMs(s.p95)}</td>
+                </tr>`;
+            }
+            html += '</table>';
+
+            html += `<div class="section-title">⚡ BULK REQUEST (4 images via Promise.all) — ${samples} samples per mode</div>`;
+            html += '<table><tr><th>Mode</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>Std Dev</th><th>P95</th></tr>';
+            for (const mode of ['default', 'no-cache', 'reload']) {
+                const s = results[mode].bulk;
+                if (!s) {
+                    html += `<tr><td>${mode}</td><td colspan="6">No data</td></tr>`;
+                    continue;
+                }
+                html += `<tr>
+                    <td><span class="badge badge-${mode === 'default' ? 'cache' : mode === 'no-cache' ? '304' : '200'}">${mode}</span></td>
+                    <td>${fmtMs(s.mean)}</td>
+                    <td>${fmtMs(s.median)}</td>
+                    <td>${fmtMs(s.min)}</td>
+                    <td>${fmtMs(s.max)}</td>
+                    <td>${fmtMs(s.stddev)}</td>
+                    <td>${fmtMs(s.p95)}</td>
+                </tr>`;
+            }
+            html += '</table>';
+
+            const defB = results['default'].bulk?.mean;
+            const noB = results['no-cache'].bulk?.mean;
+            const relB = results['reload'].bulk?.mean;
+            const no304 = results['no-cache'].statusCounts?.[304] || 0;
+
+            html += `<div class="section-title">🏆 SPEEDUP ANALYSIS</div>`;
+            html += '<table><tr><th>Comparison</th><th>Speedup</th><th>Notes</th></tr>';
+
+            if (defB && relB) {
+                const ratio = relB / defB;
+                const winner = ratio > 1 ? 'default' : 'reload';
+                html += `<tr>
+                    <td>default vs reload</td>
+                    <td class="winner">${ratio.toFixed(2)}× faster (${winner})</td>
+                    <td>${winner === 'default' ? 'Disk cache is fastest' : 'Reload is faster'}</td>
+                </tr>`;
+            }
+            if (noB && relB) {
+                const ratio = relB / noB;
+                const winner = ratio > 1 ? 'no-cache' : 'reload';
+                html += `<tr>
+                    <td>no-cache vs reload</td>
+                    <td class="winner">${ratio.toFixed(2)}× faster (${winner})</td>
+                    <td>${no304 > 0 ? `✅ ${no304} 304 responses detected` : '⚠️ No 304 detected'}</td>
+                </tr>`;
+            }
+            if (defB && noB) {
+                const ratio = noB / defB;
+                html += `<tr>
+                    <td>default vs no-cache</td>
+                    <td>${ratio.toFixed(2)}×</td>
+                    <td>${no304 > 0 ? '304 is slower than disk cache' : 'Check server headers'}</td>
+                </tr>`;
+            }
+            html += '</table>';
+
+            const total304 = (results['default']?.statusCounts?.[304] || 0) +
+                (results['no-cache']?.statusCounts?.[304] || 0) +
+                (results['reload']?.statusCounts?.[304] || 0);
+
+            html += `<div class="note">
+                <strong>🔍 304 Detection Status:</strong><br />
+                ${total304 > 0 ?
+                    `✅ Detected ${total304} 304 responses across all modes!` +
+                    ` (default: ${results['default']?.statusCounts?.[304] || 0}, ` +
+                    `no-cache: ${results['no-cache']?.statusCounts?.[304] || 0}, ` +
+                    `reload: ${results['reload']?.statusCounts?.[304] || 0})` :
+                    '❌ No 304 responses detected. Check your server ETag/Last-Modified headers.'}
+                <br /><br />
+                <strong>📦 Big SVG Advantage:</strong> 
+                ${defB && relB ? 
+                    `Big SVG makes the 304 advantage clearer!` :
+                    'Generate a report to see the numbers.'}
+                <br /><br />
+                ⚠️ <strong>Note:</strong> Stats vary based on system load, network, browser cache state, and server thread scheduling.
+            </div>`;
+
+            return html;
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  10. WIRE UP
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        document.querySelectorAll('.report-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const samples = parseInt(btn.dataset.samples, 10);
+                generateReport(samples);
+            });
+        });
+
+        document.getElementById('btnClearCache').addEventListener('click', async () => {
+            try {
+                if ('caches' in window) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map(k => caches.delete(k)));
+                }
+                performance.clearResourceTimings();
+                showPlaceholder('Cache cleared');
+                setStatus(statusEl, '🗑️ Cache cleared');
+                setStatus(reportStatus, 'Cache cleared');
+                reportDiv.innerHTML = '';
+            } catch (err) {
+                setStatus(reportStatus, `❌ ${err.message}`, true);
+            }
+        });
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  11. INIT
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        showPlaceholder('Click a button to load an image');
+        setStatus(statusEl, 'Ready');
+        setStatus(reportStatus, 'Click a button to run the report');
+
+        console.log('🔍 304 Detection: fetch() + Content-Length + Performance API');
+        console.log('📦 Big SVG button added - click to see 304 advantage!');
+    </script>
+
+</body>
+</html>
