@@ -65,7 +65,7 @@
             cursor: not-allowed;
             transform: none;
         }
-        .btn-big {
+        .btn-youtube{
             background: #f9e2af;
             color: #1e1e2e;
         }
@@ -195,6 +195,96 @@
             font-size: 11px;
             margin-left: 6px;
         }
+        .observatory {
+            max-width: 1100px;
+            margin: 28px auto 0;
+            text-align: left;
+            background: #181825;
+            border: 1px solid #45475a;
+            border-radius: 10px;
+            padding: 20px;
+        }
+        .observatory-grid {
+            display: grid;
+            grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.6fr);
+            gap: 18px;
+        }
+        .identity {
+            background: #313244;
+            border-radius: 8px;
+            padding: 16px;
+        }
+        .identity label {
+            display: block;
+            color: #a6adc8;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 6px;
+        }
+        .identity input {
+            width: 100%;
+            background: #1e1e2e;
+            color: #cdd6f4;
+            border: 1px solid #585b70;
+            border-radius: 5px;
+            padding: 9px;
+            font: inherit;
+            margin-bottom: 10px;
+        }
+        .identity button {
+            width: 100%;
+        }
+        .session-value {
+            font-family: 'Fira Code', 'Courier New', monospace;
+            color: #f9e2af;
+            font-size: 13px;
+            word-break: break-all;
+        }
+        .telemetry-block {
+            min-width: 0;
+        }
+        .telemetry-block h3 {
+            color: #a6e3a1;
+            font-size: 14px;
+            margin: 0 0 8px;
+        }
+        .telemetry-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'Fira Code', 'Courier New', monospace;
+            font-size: 11px;
+        }
+        .telemetry-table th,
+        .telemetry-table td {
+            border-bottom: 1px solid #45475a;
+            padding: 7px 8px;
+            vertical-align: top;
+            text-align: left;
+        }
+        .telemetry-table th {
+            color: #89b4fa;
+            font-weight: 600;
+        }
+        .header-list {
+            max-height: 170px;
+            overflow: auto;
+            background: #11111b;
+            padding: 8px;
+            white-space: pre-wrap;
+            word-break: break-word;
+            color: #bac2de;
+        }
+        .empty-state {
+            color: #a6adc8;
+            font-size: 12px;
+            padding: 8px 0;
+        }
+        @media (max-width: 760px) {
+            .observatory-grid {
+                grid-template-columns: 1fr;
+            }
+        }
         @media (max-width: 600px) {
             body {
                 padding: 12px;
@@ -221,12 +311,33 @@
     <h1>🚀 HTTP Caching &amp; Keep-Alive Demo</h1>
     <p class="subtitle">Compare <code>default</code> · <code>no-cache</code> · <code>reload</code> caching strategies</p>
 
+    <section class="observatory" aria-labelledby="observatory-title">
+        <h2 id="observatory-title">🔎 Request Observatory</h2>
+        <p class="subtitle">See how cookies identify you across requests, while the server tracks connections and headers.</p>
+        <div class="observatory-grid">
+            <div class="identity">
+                <label for="username">Your username cookie</label>
+                <input id="username" maxlength="40" placeholder="Enter a name" autocomplete="off" />
+                <button id="saveUsername">Save username</button>
+                <p><label>Session ID</label><span id="sessionId" class="session-value">Waiting for the server…</span></p>
+                <p><label>Cookie status</label><span id="cookieStatus" class="session-value">Not loaded</span></p>
+                <button id="refreshSession">Refresh session data</button>
+            </div>
+            <div class="telemetry-block">
+                <h3>Active connections</h3>
+                <div id="connections"><p class="empty-state">Loading connection details…</p></div>
+                <h3>Previous HTTP requests and headers</h3>
+                <div id="requestHistory"><p class="empty-state">Loading request history…</p></div>
+            </div>
+        </div>
+    </section>
+
     <h2>🖼️ Individual Images</h2>
     <div class="buttons">
         <button data-img="/img1.svg">Image 1</button>
         <button data-img="/img2.svg">Image 2</button>
         <button data-img="/img3.svg">Image 3</button>
-        <button data-img="/big.svg" class="btn-big">📦 Big SVG</button>
+        <button data-img="/youtube.svg" class="btn-big">📦 youtube SVG</button>
     </div>
     <div id="display"><span class="placeholder">Click a button to load an image</span></div>
 
@@ -255,7 +366,7 @@
         • <strong>disk cache</strong> — no network request at all (fastest!)<br />
         • Lower times = better. Compare means / medians across modes.<br />
         • <strong>Sample size</strong> affects reliability — use 30+ for meaningful stats.<br />
-        • <strong>📦 Big SVG</strong> — larger files show bigger 304 advantage!
+        • <strong>📦 youtubeSVG</strong> — larger files show bigger 304 advantage!
     </div>
 
     <script>
@@ -266,8 +377,13 @@
         const statusEl = document.getElementById('status');
         const reportStatus = document.getElementById('reportStatus');
         const reportDiv = document.getElementById('report');
+        const usernameInput = document.getElementById('username');
+        const sessionIdEl = document.getElementById('sessionId');
+        const cookieStatusEl = document.getElementById('cookieStatus');
+        const connectionsEl = document.getElementById('connections');
+        const requestHistoryEl = document.getElementById('requestHistory');
 
-        const IMAGES = ['/img1.svg', '/img2.svg', '/img3.svg', '/big.svg'];
+        const IMAGES = ['/img1.svg', '/img2.svg', '/img3.svg', '/youtube.svg'];
 
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         //  2.  HELPERS
@@ -306,6 +422,55 @@
             if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
             return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
         }
+
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, char => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[char]));
+        }
+
+        function renderConnections(connections) {
+            if (!connections.length) {
+                return '<p class="empty-state">No active connections found.</p>';
+            }
+            return `<table class="telemetry-table"><tr><th>Connection</th><th>Client</th><th>Session</th><th>Requests</th></tr>${connections.map(connection => `
+                <tr><td>${escapeHtml(connection.connection_id)}</td><td>${escapeHtml(connection.ip)}:${escapeHtml(connection.port)}</td><td>${escapeHtml(connection.session_id)}</td><td>${escapeHtml(connection.requests)}</td></tr>`).join('')}</table>`;
+        }
+
+        function renderRequestHistory(requests) {
+            if (!requests.length) {
+                return '<p class="empty-state">No previous requests recorded yet.</p>';
+            }
+            return `<table class="telemetry-table"><tr><th>Time</th><th>Request</th><th>Connection</th><th>Headers sent by browser</th></tr>${requests.slice().reverse().map(request => {
+                const headers = Object.entries(request.headers).map(([name, value]) => `${name}: ${value}`).join('\n');
+                return `<tr><td>${escapeHtml(request.time)}</td><td>${escapeHtml(request.method)} ${escapeHtml(request.path)}</td><td>${escapeHtml(request.connection_id)}</td><td><div class="header-list">${escapeHtml(headers)}</div></td></tr>`;
+            }).join('')}</table>`;
+        }
+
+        async function refreshSession() {
+            try {
+                const requestedName = usernameInput.value.trim();
+                const query = requestedName ? `?username=${encodeURIComponent(requestedName)}` : '';
+                const response = await fetch(`/api/session${query}`, { cache: 'no-store', credentials: 'include' });
+                if (!response.ok) throw new Error(`Session request failed (${response.status})`);
+                const data = await response.json();
+                usernameInput.value = data.username === 'Guest' ? '' : data.username;
+                sessionIdEl.textContent = data.session_id;
+                cookieStatusEl.textContent = `${data.username} · session cookie active`;
+                connectionsEl.innerHTML = renderConnections(data.connections);
+                requestHistoryEl.innerHTML = renderRequestHistory(data.requests);
+            } catch (err) {
+                cookieStatusEl.textContent = err.message;
+                connectionsEl.innerHTML = '<p class="empty-state">Session data unavailable.</p>';
+                requestHistoryEl.innerHTML = '';
+            }
+        }
+
+        document.getElementById('saveUsername').addEventListener('click', refreshSession);
+        document.getElementById('refreshSession').addEventListener('click', refreshSession);
+        usernameInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter') refreshSession();
+        });
 
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         //  3.  DETECT 304
@@ -508,7 +673,7 @@
                             }
                         }
 
-                        const single = await detect304('/big.svg', mode);
+                        const single = await detect304('/youtube.svg', mode);
                         if (single.time > 0) {
                             singleTimes.push(single.time);
                         }
@@ -544,10 +709,10 @@
             let html = '';
 
             html += `<div style="color:#a6adc8;font-size:12px;margin-bottom:10px;">
-                📁 Files tested: img1.svg, img2.svg, img3.svg, <strong>big.svg</strong>
+                📁 Files tested: img1.svg, img2.svg, img3.svg, <strong>youtube.svg</strong>
             </div>`;
 
-            html += `<div class="section-title">📊 SINGLE REQUEST (big.svg) — ${samples} samples per mode</div>`;
+            html += `<div class="section-title">📊 SINGLE REQUEST (youtube.svg) — ${samples} samples per mode</div>`;
             html += '<table><tr><th>Mode</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>Std Dev</th><th>P95</th></tr>';
             for (const mode of ['default', 'no-cache', 'reload']) {
                 const s = results[mode].single;
@@ -636,9 +801,9 @@
                     `reload: ${results['reload']?.statusCounts?.[304] || 0})` :
                     '❌ No 304 responses detected. Check your server ETag/Last-Modified headers.'}
                 <br /><br />
-                <strong>📦 Big SVG Advantage:</strong> 
+                <strong>📦 youtubeSVG Advantage:</strong> 
                 ${defB && relB ? 
-                    `Big SVG makes the 304 advantage clearer!` :
+                    `youtubeSVG makes the 304 advantage clearer!` :
                     'Generate a report to see the numbers.'}
                 <br /><br />
                 ⚠️ <strong>Note:</strong> Stats vary based on system load, network, browser cache state, and server thread scheduling.
@@ -679,9 +844,10 @@
         showPlaceholder('Click a button to load an image');
         setStatus(statusEl, 'Ready');
         setStatus(reportStatus, 'Click a button to run the report');
+        refreshSession();
 
         console.log('🔍 304 Detection: fetch() + Content-Length + Performance API');
-        console.log('📦 Big SVG button added - click to see 304 advantage!');
+        console.log('📦 youtubeSVG button added - click to see 304 advantage!');
     </script>
 
 </body>

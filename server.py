@@ -1,7 +1,12 @@
 import socket
 import os
 import hashlib
+import json
 import threading
+import time
+import uuid
+from http.cookies import SimpleCookie
+from urllib.parse import parse_qs, urlsplit
 
 HOST = 'localhost'
 PORT = 8080
@@ -28,6 +33,10 @@ CONTENT_TYPES = {
 KEEP_ALIVE_TIMEOUT = 15
 MAX_REQUESTS = 100
 
+session_lock = threading.Lock()
+sessions = {}
+active_connections = {}
+
 sfd = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 sfd.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 sfd.bind((HOST, PORT))
@@ -35,11 +44,125 @@ sfd.listen(5)
 print(f'Server listening on http://{HOST}:{PORT}')
 print(f'Serving from: {os.getcwd()}')
 
+def get_cookie_value(request_headers, name):
+    """Return one cookie value from the request, or None if it is missing."""
+    cookie_header = request_headers.get('cookie', '')
+    cookies = SimpleCookie()
+    cookies.load(cookie_header)
+    cookie = cookies.get(name)
+    return cookie.value if cookie else None
+
+
+def get_or_create_session(request_headers, addr):
+    """Return the browser session ID and its stored session record."""
+    session_id = get_cookie_value(request_headers, 'session_id') or uuid.uuid4().hex[:12]
+    username = get_cookie_value(request_headers, 'username') or 'Guest'
+    with session_lock:
+        session = sessions.setdefault(session_id, {
+            'session_id': session_id,
+            'username': username,
+            'created_at': time.time(),
+            'requests': [],
+        })
+        session['username'] = username
+        session['last_seen'] = time.time()
+    return session_id, username
+
+
+def record_request(session_id, connection_id, addr, method, path, request_headers):
+    """Keep a small, educational history of requests for this browser session."""
+    request = {
+        'time': time.strftime('%H:%M:%S'),
+        'method': method,
+        'path': path,
+        'headers': dict(sorted(request_headers.items())),
+        'connection_id': connection_id,
+        'ip': addr[0],
+        'port': addr[1],
+    }
+    with session_lock:
+        session = sessions[session_id]
+        session['requests'].append(request)
+        session['requests'] = session['requests'][-20:]
+        session['last_seen'] = time.time()
+
+
+def handle_session(path, request_headers, addr, connection_id, session_id, keep_alive):
+    """Return session, connection, cookie, and prior-header data as JSON."""
+    parsed = urlsplit(path)
+    if parsed.path != '/api/session':
+        return None
+
+    query_username = parse_qs(parsed.query).get('username', [''])[0].strip()
+    cookie_username = get_cookie_value(request_headers, 'username') or 'Guest'
+    username = query_username[:40] or cookie_username
+    if query_username:
+        with session_lock:
+            sessions[session_id]['username'] = username
+
+    with session_lock:
+        session = sessions[session_id]
+        connections = [
+            {
+                'connection_id': connection['connection_id'],
+                'ip': connection['ip'],
+                'port': connection['port'],
+                'session_id': connection['session_id'],
+                'requests': connection['requests'],
+            }
+            for connection in active_connections.values()
+        ]
+        payload = {
+            'session_id': session_id,
+            'username': session['username'],
+            'requests': session['requests'],
+            'connections': connections,
+        }
+
+    extra_headers = (
+        b'Cache-Control: no-store\r\n'
+        + f'Set-Cookie: session_id={session_id}; Path=/; HttpOnly; SameSite=Lax\r\n'.encode()
+        + f'Set-Cookie: username={username}; Path=/; SameSite=Lax\r\n'.encode()
+    )
+    body = json.dumps(payload).encode('utf-8')
+    return build_response('200 OK', 'application/json; charset=utf-8', body,
+                          extra_headers, keep_alive=keep_alive)
+
+
+def handle_cookie_demo(path, request_headers, keep_alive):
+    """Demonstrate identifying a browser across stateless HTTP requests."""
+    if path.split('?', 1)[0] != '/cookie':
+        return None
+
+    user_id = get_cookie_value(request_headers, 'user_id')
+    if user_id:
+        body = f'<h1>Welcome back, {user_id}!</h1>'.encode()
+        extra_headers = b'Cache-Control: no-store\r\n'
+    else:
+        user_id = 'User123'
+        body = b'<h1>Welcome, User123!</h1>'
+        extra_headers = (
+            b'Set-Cookie: user_id=User123; Path=/; '
+            b'HttpOnly; SameSite=Lax\r\n'
+            b'Cache-Control: no-store\r\n'
+        )
+
+    return build_response(
+        '200 OK',
+        'text/html; charset=utf-8',
+        body,
+        extra_headers,
+        keep_alive=keep_alive
+    )
 
 def generate_etag(file_path):
-    """Generate ETag from file stats (fast, no file read)."""
-    stats = os.stat(file_path)
-    return f"{stats.st_mtime}-{stats.st_size}"
+    """Generate ETag using MD5 hash of file contents."""
+    hash_md5 = hashlib.md5()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(8192), b""):
+            hash_md5.update(chunk)
+    return hash_md5.hexdigest()
+
 
 
 def find_file(path):
@@ -186,6 +309,15 @@ def handle_client(conn, addr):
     """Handle one client connection (may include multiple requests)."""
     print(f'\n[{addr}] Connected')
     request_count = 0
+    connection_id = uuid.uuid4().hex[:10]
+    session_id = None
+    active_connections[connection_id] = {
+        'connection_id': connection_id,
+        'ip': addr[0],
+        'port': addr[1],
+        'session_id': 'pending',
+        'requests': 0,
+    }
 
     try:
         while request_count < MAX_REQUESTS:
@@ -202,6 +334,11 @@ def handle_client(conn, addr):
 
             method, path, version = parts[0], parts[1], parts[2]
             headers = parse_headers(request_data)
+            session_id, _ = get_or_create_session(headers, addr)
+            with session_lock:
+                active_connections[connection_id]['session_id'] = session_id
+                active_connections[connection_id]['requests'] += 1
+            record_request(session_id, connection_id, addr, method, path, headers)
 
             # Determine keep-alive
             if version == 'HTTP/1.0':
@@ -211,7 +348,11 @@ def handle_client(conn, addr):
 
             # Handle request
             if method == 'GET':
-                response = handle_get(path, headers, keep_alive)
+                response = handle_session(path, headers, addr, connection_id, session_id, keep_alive)
+                if response is None:
+                    response = handle_cookie_demo(path, headers, keep_alive)
+                if response is None:
+                    response = handle_get(path, headers, keep_alive)
             else:
                 response = request_data
 
@@ -225,6 +366,8 @@ def handle_client(conn, addr):
         print(f'[{addr}] Error: {e}')
     finally:
         conn.close()
+        with session_lock:
+            active_connections.pop(connection_id, None)
         print(f'[{addr}] Closed after {request_count} requests')
 
 

@@ -9,6 +9,8 @@ It is not a big framework or app. It is a lightweight learning project built aro
 - browser cache behavior
 - threading for handling multiple clients
 - a benchmark page that compares request modes
+- cookies and browser sessions
+- a request observatory showing connection and header details
 
 ## What this directory covers
 
@@ -40,12 +42,18 @@ This directory touches several important web/server topics:
   - measuring request speed for a single image and multiple images
   - comparing cached vs uncached behavior
 
+- Cookies and sessions
+  - username and session ID cookies
+  - session history for the latest requests
+  - client IP address, port, and connection ID
+  - request headers sent by the browser
+
 ## Project structure
 
 - `server.py` — the main HTTP server
 - `server.c` — a tiny C stub showing a blocking loop
 - `index.html` — demo page that tests cache behavior
-- `img1.svg`, `img2.svg`, `img3.svg`, `big.svg` — test assets used in the benchmark
+- `img1.svg`, `img2.svg`, `img3.svg`, `youtube.svg` — test assets used in the benchmark
 
 ## Key terms explained
 
@@ -150,6 +158,30 @@ Instead of opening a brand-new connection for every request, it keeps a connecti
 
 This improves efficiency and reduces setup overhead.
 
+## Cookies, sessions, and request history
+
+The page includes a **Request Observatory** for seeing what happens across
+multiple HTTP requests. Enter a username and select **Save username**. The
+server stores it in a `username` cookie and creates a `session_id` cookie so
+later requests can be associated with the same browser session.
+
+The observatory calls:
+
+```text
+GET /api/session
+```
+
+This endpoint returns JSON containing:
+
+- the current username and session ID
+- active TCP connections with client IP, port, connection ID, and request count
+- the latest request paths and headers received for the session
+
+The request history makes headers such as `User-Agent`, `Accept`, `Cookie`,
+`If-None-Match`, and `Connection` visible. This is useful for connecting the
+browser controls to the raw HTTP protocol. The server keeps only a small,
+in-memory history, so restarting `server.py` clears the sessions.
+
 ## Files tested
 
 The benchmark page compares performance across the following files:
@@ -157,7 +189,7 @@ The benchmark page compares performance across the following files:
 - `img1.svg`
 - `img2.svg`
 - `img3.svg`
-- `big.svg`
+- `youtube.svg`
 
 These are used to test how requests behave under different cache states.
 
@@ -165,7 +197,7 @@ These are used to test how requests behave under different cache states.
 
 The following results were collected for the demo:
 
-### Single request (big.svg)
+### Single request (youtube.svg)
 
 | Mode     |     Mean |   Median |      Min |      Max | Std Dev |      P95 |
 | -------- | -------: | -------: | -------: | -------: | ------: | -------: |
@@ -233,3 +265,5 @@ http://localhost:8080/
 ```
 
 The page will let you test request modes and observe the cache behavior in action.
+It also lets you enter a username and inspect the current session, active
+connections, and previous request headers.
